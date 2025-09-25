@@ -4,7 +4,7 @@ This tool benchmarks two different Azure OpenAI embedding resources by making co
 
 ## Features
 
-- **Synchronous Benchmarking**: Uses ThreadPoolExecutor for controlled concurrent requests
+- **Sequential Benchmarking**: Makes one API call at a time to eliminate interference
 - **Real-time Progress Tracking**: Console progress bar showing completion percentage, request rate, and current resource status
 - **Comprehensive Metrics**: Tracks response times, success rates, and error handling
 - **Interactive Dashboard**: Generates HTML dashboard with multiple visualizations including:
@@ -142,18 +142,29 @@ The tool handles:
 
 ## Execution Model
 
-The tool uses **synchronous execution** with the following characteristics:
-- **ThreadPoolExecutor**: Uses 1 worker thread to control request rate
-- **Sequential Processing**: Requests are processed one at a time to avoid rate limiting
+The tool uses **sequential execution** with the following characteristics:
+- **One Call at a Time**: Makes exactly one API call at a time to eliminate timing interference
+- **Resource Separation**: Processes all requests for Resource 1 first, then Resource 2
+- **Clean Timing**: 0.1-second pause between calls ensures clean response time measurements
 - **Timeout Handling**: 30-second timeout per request with proper error handling
-- **Resource Alternation**: Alternates between resources to distribute load evenly
+- **Predictable Order**: Consistent execution order eliminates variability from concurrency
+
+## Why Sequential Execution?
+
+The tool has been designed for **sequential execution** to ensure accurate and consistent benchmarking:
+
+- **Eliminates Timing Interference**: No concurrent threads affecting response time measurements
+- **Consistent Results**: Predictable execution order produces repeatable benchmark results
+- **Clean Measurements**: Each API call is measured in isolation without system resource contention
+- **Easier Debugging**: Issues can be traced to specific calls in a predictable sequence
+- **Real-world Simulation**: Many applications make sequential API calls, making this more representative
 
 ## Customization
 
 You can customize:
 - Number of requests (`NUM_REQUESTS` in .env)
 - Sample text for embedding (`SAMPLE_TEXT` in .env)
-- Worker thread count (modify `max_workers` in `run_benchmark_sync()`)
+- Delay between calls (modify `time.sleep()` in `run_benchmark_sequential()`)
 - Request timeout (modify timeout in `requests.post()`)
 - Visualization styles (modify Plotly configurations)
 
@@ -180,7 +191,7 @@ Resource_2:
 ## Troubleshooting
 
 1. **Authentication Errors**: Verify your API keys and endpoints in `.env`
-2. **Rate Limiting**: The tool uses synchronous execution with ThreadPoolExecutor (1 worker) to avoid rate limits
+2. **Rate Limiting**: The tool uses sequential execution with small delays between calls to avoid rate limits
 3. **Network Issues**: Check your internet connection and Azure resource availability
 4. **Import Errors**: Ensure all dependencies are installed with `pip install -r requirements.txt`
 5. **File Overwrite Issues**: Both dashboards will automatically overwrite existing files when regenerated

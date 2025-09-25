@@ -11,7 +11,6 @@ import os
 from datetime import datetime
 from typing import List, Dict
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from tqdm import tqdm
 
 # Load environment variables
@@ -136,11 +135,11 @@ class AzureOpenAIBenchmark:
                 "embedding_length": 0,
             }
 
-    def run_benchmark_sync(self) -> List[Dict]:
-        """Run benchmark for both resources synchronously"""
+    def run_benchmark_sequential(self) -> List[Dict]:
+        """Run benchmark for both resources sequentially, one call at a time"""
         endpoint_type = "/deployments" if self.use_deployments_endpoint else "/v1"
         logger.info(
-            f"Starting synchronous benchmark with {self.num_requests} requests per resource using {endpoint_type} endpoint"
+            f"Starting sequential benchmark with {self.num_requests} requests per resource using {endpoint_type} endpoint"
         )
         logger.info(
             f"Resource 1: {self.resource_1['name']} - Deployment: {self.resource_1['deployment_name']}"
@@ -151,54 +150,55 @@ class AzureOpenAIBenchmark:
 
         results = []
 
-        # Create tasks for both resources
-        tasks = []
+        logger.info("Executing API calls sequentially (one at a time)...")
 
-        # Resource 1 tasks
-        for i in range(self.num_requests):
-            tasks.append((self.resource_1, i + 1))
+        # Process Resource 1 first
+        logger.info(
+            f"Processing {self.num_requests} requests for {self.resource_1['name']}..."
+        )
+        with tqdm(
+            total=self.num_requests,
+            desc=f"Resource 1: {self.resource_1['name']}",
+            unit="req",
+        ) as pbar:
+            for i in range(self.num_requests):
+                request_id = i + 1
+                result = self.call_embedding_api_sync(self.resource_1, request_id)
+                results.append(result)
 
-        # Resource 2 tasks
-        for i in range(self.num_requests):
-            tasks.append((self.resource_2, i + 1))
+                # Update progress bar with status info
+                status = result.get("status", "unknown")
+                response_time = result.get("response_time_ms", 0)
+                pbar.set_postfix(status=status, time_ms=f"{response_time:.1f}")
+                pbar.update(1)
 
-        # Execute tasks with ThreadPoolExecutor for concurrency
+                # Small delay between calls to ensure clean separation
+                time.sleep(0.1)
 
-        max_workers = 1
-        total_requests = len(tasks)
-        logger.info("Executing API calls with {} worker...".format(max_workers))
+        # Process Resource 2 second
+        logger.info(
+            f"Processing {self.num_requests} requests for {self.resource_2['name']}..."
+        )
+        with tqdm(
+            total=self.num_requests,
+            desc=f"Resource 2: {self.resource_2['name']}",
+            unit="req",
+        ) as pbar:
+            for i in range(self.num_requests):
+                request_id = i + 1
+                result = self.call_embedding_api_sync(self.resource_2, request_id)
+                results.append(result)
 
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            # Submit all tasks
-            future_to_task = {
-                executor.submit(self.call_embedding_api_sync, resource, request_id): (
-                    resource,
-                    request_id,
-                )
-                for resource, request_id in tasks
-            }
+                # Update progress bar with status info
+                status = result.get("status", "unknown")
+                response_time = result.get("response_time_ms", 0)
+                pbar.set_postfix(status=status, time_ms=f"{response_time:.1f}")
+                pbar.update(1)
 
-            # Collect results as they complete with progress bar
-            with tqdm(
-                total=total_requests,
-                desc=f"Processing {total_requests} requests",
-                unit="req",
-            ) as pbar:
-                for future in as_completed(future_to_task):
-                    try:
-                        result = future.result()
-                        results.append(result)
-                        # Update progress bar with resource info
-                        resource_name = result.get("resource", "Unknown")
-                        status = result.get("status", "unknown")
-                        pbar.set_postfix(resource=resource_name, status=status)
-                        pbar.update(1)
-                    except Exception as e:
-                        resource, request_id = future_to_task[future]
-                        logger.error(f"Exception in task for {resource['name']}: {e}")
-                        pbar.update(1)
+                # Small delay between calls to ensure clean separation
+                time.sleep(0.1)
 
-        logger.info(f"Completed {len(results)} API calls")
+        logger.info(f"Completed {len(results)} API calls sequentially")
         return results
 
     def save_results(
@@ -490,12 +490,12 @@ class AzureOpenAIBenchmark:
         return summary
 
 
-def main_sync():
-    """Main function to run the sync benchmark"""
+def main_sequential():
+    """Main function to run the sequential benchmark"""
     benchmark = AzureOpenAIBenchmark()
 
     # Run the benchmark
-    results = benchmark.run_benchmark_sync()
+    results = benchmark.run_benchmark_sequential()
 
     # Save raw results
     benchmark.save_results(results, "benchmark_results.json")
@@ -510,7 +510,7 @@ def main_sync():
     # Create interactive dashboard
     benchmark.create_interactive_dashboard(df, "benchmark_dashboard.html")
 
-    logger.info("Sync benchmark completed successfully!")
+    logger.info("Sequential benchmark completed successfully!")
     logger.info("Files created:")
     logger.info("  - benchmark_results.json (raw results)")
     logger.info("  - benchmark_results.csv (processed results)")
@@ -520,8 +520,8 @@ def main_sync():
 def main():
     """Main function to run the benchmark"""
     try:
-        logger.info("Running benchmark in SYNC mode")
-        main_sync()
+        logger.info("Running benchmark in SEQUENTIAL mode")
+        main_sequential()
 
     except Exception as e:
         logger.error(f"Benchmark failed: {str(e)}")
